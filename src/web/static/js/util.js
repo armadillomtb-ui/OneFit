@@ -86,23 +86,59 @@ export const store = {
 };
 
 // ---------------------------------------------------------------- network
-// A random key kept in this browser. The server only shows a fit to the key that made it.
+// Who we are to the server. Inside a Base44 app it is the signed token the host
+// page sends us; otherwise a random key kept in this browser.
 let fitKey;
-function ownerKey() {
-  if (fitKey) return fitKey;
-  fitKey = store.get("owner");
-  if (!fitKey) {
-    fitKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-    store.set("owner", fitKey);
+let hostOrigin;
+
+export async function initIdentity() {
+  const auth = await (await fetch("/api/auth")).json();
+  if (!auth.sign_in) {
+    fitKey = store.get("owner");
+    if (!fitKey) {
+      fitKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+      store.set("owner", fitKey);
+    }
+    return;
   }
-  return fitKey;
+  await new Promise((resolve, reject) => {
+    const fail = () => reject(new Error("Sign in to your app and open ONEFIT from there."));
+    if (window.parent === window || !auth.origins.length) return fail();
+    const timer = setTimeout(fail, 10000);
+    window.addEventListener("message", (e) => {
+      if (e.source !== window.parent || !auth.origins.includes(e.origin) || e.data?.type !== "onefit:token") return;
+      fitKey = e.data.token;
+      hostOrigin = e.origin;
+      clearTimeout(timer);
+      resolve();
+    });
+    // postMessage only delivers to the matching origin, so trying each is safe.
+    auth.origins.forEach((origin) => window.parent.postMessage({ type: "onefit:ready" }, origin));
+  });
+}
+
+/** Hand a fit's numbers to the signed-in host app. Does nothing outside one. */
+export function shareFit(d) {
+  if (!hostOrigin || d.id === "demo") return;
+  window.parent.postMessage({
+    type: "onefit:fit",
+    fit: {
+      fit_id: d.id,
+      recorded_at: d.created,
+      riding_style: d.profile_name,
+      score: d.score ?? null,
+      capture_quality: d.quality?.grade ?? null,
+      metrics: d.metrics || {},
+      recommendations: (d.recommendations || []).map(({ title, detail }) => ({ title, detail })),
+    },
+  }, hostOrigin);
 }
 
 export async function api(path, opts = {}) {
   const res = await fetch(path, {
     ...opts,
     headers: {
-      "X-Fit-Key": ownerKey(),
+      "X-Fit-Key": fitKey,
       ...(opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
     },
   });
@@ -123,7 +159,7 @@ export function upload(path, form, onProgress) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", path);
-    xhr.setRequestHeader("X-Fit-Key", ownerKey());
+    xhr.setRequestHeader("X-Fit-Key", fitKey);
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
     xhr.onload = () => {
       let body = {};

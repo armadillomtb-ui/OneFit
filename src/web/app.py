@@ -5,7 +5,9 @@ Analysis runs as a background job so the UI can show real progress. Every
 finished analysis is saved as a *session* under output/sessions/<id>/ so riders
 can reopen past fits and compare them.
 """
+import base64
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -69,11 +71,35 @@ def _load(sid):
         return json.load(f)
 
 
-def _owner(key):
-    """Hash of the browser's private fit key (X-Fit-Key header), or None if missing or malformed."""
-    if not key or not re.fullmatch(r'[0-9a-f]{32}', key):
+# Set both to have riders sign in through a Base44 app (see integrations/base44).
+SHARED_SECRET = os.environ.get('ONEFIT_SHARED_SECRET', '')
+BASE44_ORIGINS = [u.strip().rstrip('/') for u in os.environ.get('BASE44_APP_URL', '').split(',') if u.strip()]
+
+
+def _token_user(token):
+    """User id from a `payload.signature` token signed with SHARED_SECRET, or None."""
+    try:
+        payload, signature = token.split('.')
+        expected = hmac.new(SHARED_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, signature):
+            return None
+        claims = json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4)))
+        return str(claims['sub']) if claims['exp'] > time.time() and claims['sub'] else None
+    except (AttributeError, ValueError, KeyError, TypeError):
         return None
-    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def _owner(key):
+    """Who the X-Fit-Key header stands for, hashed. None if missing or invalid.
+
+    With a shared secret it must be a signed-in user's token; without one, the browser's random key.
+    """
+    if SHARED_SECRET:
+        user = _token_user(key)
+        key = f'user:{user}' if user else None
+    elif not (key and re.fullmatch(r'[0-9a-f]{32}', key)):
+        key = None
+    return hashlib.sha256(key.encode()).hexdigest() if key else None
 
 
 def _load_owned(sid, key):
@@ -183,6 +209,11 @@ def _run_job(jid, sid, media_path, media_type, params, source, title, rider, own
 async def serve_index():
     with open(os.path.join(STATIC_DIR, "index.html"), "r", encoding="utf-8") as f:
         return HTMLResponse(f.read(), headers={'Cache-Control': 'no-cache'})
+
+
+@app.get("/api/auth")
+def get_auth():
+    return {'sign_in': bool(SHARED_SECRET), 'origins': BASE44_ORIGINS}
 
 
 @app.get("/api/config")

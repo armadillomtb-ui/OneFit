@@ -1,8 +1,7 @@
 // ONEFIT Fit Studio: router and views.
 import {
   $, $$, h, icon, api, upload, toast, store, deg, mm, num0, pct, dateFmt, clock,
-  statusBadge, reducedMotion,
-} from "./util.js";
+  statusBadge, reducedMotion, initIdentity, shareFit } from "./util.js";
 import { poseAt, drawPose, fitCanvas, containRect } from "./overlay.js";
 import { renderStrokeChart, chartTitle } from "./chart.js";
 import { renderPosture, backStatus } from "./posture.js";
@@ -417,6 +416,7 @@ async function showFit(id) {
     return;
   }
   app.fit = data;
+  shareFit(data);
   document.title = `${data.rider?.name || "Fit report"} · ${data.profile_name} · ONEFIT`;
   renderFitHeader(data);
   renderSide(data);
@@ -811,6 +811,7 @@ async function rescore(profile) {
       body: JSON.stringify({ profile, flexibility: d.rider?.flexibility || "average", pains: d.rider?.pains || [] }),
     });
     app.fit = { ...d, ...next };
+    shareFit(app.fit);
     renderSide(app.fit);
     renderChart();
     toast(`Scored against ${app.config.profiles[profile]?.short || next.profile_name}.`);
@@ -977,6 +978,7 @@ async function boot() {
   applyTheme(store.get("theme", "system"));
   const endSplash = startSplash();
   try {
+    await initIdentity();
     app.config = await api("/api/config");
   } catch (err) {
     endSplash();

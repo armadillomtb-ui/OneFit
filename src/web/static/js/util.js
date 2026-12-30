@@ -86,10 +86,25 @@ export const store = {
 };
 
 // ---------------------------------------------------------------- network
+// A random key kept in this browser. The server only shows a fit to the key that made it.
+let fitKey;
+function ownerKey() {
+  if (fitKey) return fitKey;
+  fitKey = store.get("owner");
+  if (!fitKey) {
+    fitKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    store.set("owner", fitKey);
+  }
+  return fitKey;
+}
+
 export async function api(path, opts = {}) {
   const res = await fetch(path, {
     ...opts,
-    headers: opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : undefined,
+    headers: {
+      "X-Fit-Key": ownerKey(),
+      ...(opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
+    },
   });
   if (!res.ok) {
     let detail = `Request failed (${res.status}).`;
@@ -108,6 +123,7 @@ export function upload(path, form, onProgress) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", path);
+    xhr.setRequestHeader("X-Fit-Key", ownerKey());
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
     xhr.onload = () => {
       let body = {};

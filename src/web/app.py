@@ -1,12 +1,16 @@
 """
-OpenVelo Studio: web application backend (FastAPI).
+ONEFIT Studio: web application backend (FastAPI).
 
 Analysis runs as a background job so the UI can show real progress. Every
 finished analysis is saved as a *session* under output/sessions/<id>/ so riders
 can reopen past fits and compare them.
 """
+import base64
+import hashlib
+import hmac
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -17,7 +21,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 import cv2
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Header, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -39,7 +43,7 @@ MEDIA_TYPES = {'.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktim
                '.avi': 'video/x-msvideo', '.mkv': 'video/x-matroska', '.jpg': 'image/jpeg',
                '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp'}
 
-app = FastAPI(title="OpenVelo Studio", version=VERSION)
+app = FastAPI(title="ONEFIT Studio", version=VERSION)
 os.makedirs(SESSIONS_DIR, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -65,6 +69,49 @@ def _load(sid):
         raise HTTPException(404, "Fit not found")
     with open(path, 'r', encoding='utf-8') as f:
         return json.load(f)
+
+
+# Set both to have riders sign in through a Base44 app (see integrations/base44).
+SHARED_SECRET = os.environ.get('ONEFIT_SHARED_SECRET', '')
+BASE44_ORIGINS = [u.strip().rstrip('/') for u in os.environ.get('BASE44_APP_URL', '').split(',') if u.strip()]
+
+
+def _token_user(token):
+    """User id from a `payload.signature` token signed with SHARED_SECRET, or None."""
+    try:
+        payload, signature = token.split('.')
+        expected = hmac.new(SHARED_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, signature):
+            return None
+        claims = json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4)))
+        return str(claims['sub']) if claims['exp'] > time.time() and claims['sub'] else None
+    except (AttributeError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _owner(key):
+    """Who the X-Fit-Key header stands for, hashed. None if missing or invalid.
+
+    With a shared secret it must be a signed-in user's token; without one, the browser's random key.
+    """
+    if SHARED_SECRET:
+        user = _token_user(key)
+        key = f'user:{user}' if user else None
+    elif not (key and re.fullmatch(r'[0-9a-f]{32}', key)):
+        key = None
+    return hashlib.sha256(key.encode()).hexdigest() if key else None
+
+
+def _load_owned(sid, key):
+    """A fit that belongs to this browser. The sample fit is open to everyone."""
+    data = _load(sid)
+    if sid != DEMO_ID and (not _owner(key) or data.get('owner') != _owner(key)):
+        raise HTTPException(404, "Fit not found")
+    return data
+
+
+def _public(data):
+    return {k: v for k, v in data.items() if k != 'owner'}
 
 
 def _save(sid, data):
@@ -127,7 +174,7 @@ def _set_job(jid, **kw):
         JOBS[jid].update(kw, updated=time.time())
 
 
-def _run_job(jid, sid, media_path, media_type, params, source, title, rider):
+def _run_job(jid, sid, media_path, media_type, params, source, title, rider, owner):
     with WORKER:
         _set_job(jid, status='running', stage='detect', progress=0.02, message='Starting')
         try:
@@ -141,6 +188,7 @@ def _run_job(jid, sid, media_path, media_type, params, source, title, rider):
                           if k in ('profile_key', 'backend', 'flexibility', 'pains')}
                 res = engine.analyze_image(media_path, **params)
             res = _finalize(sid, res, source, title, rider)
+            res['owner'] = owner
             _save(sid, res)
             _set_job(jid, status='done', progress=1.0, stage='done', message='Done', session_id=sid)
         except engine.AnalysisError as e:
@@ -161,6 +209,11 @@ def _run_job(jid, sid, media_path, media_type, params, source, title, rider):
 async def serve_index():
     with open(os.path.join(STATIC_DIR, "index.html"), "r", encoding="utf-8") as f:
         return HTMLResponse(f.read(), headers={'Cache-Control': 'no-cache'})
+
+
+@app.get("/api/auth")
+def get_auth():
+    return {'sign_in': bool(SHARED_SECRET), 'origins': BASE44_ORIGINS}
 
 
 @app.get("/api/config")
@@ -216,7 +269,11 @@ async def create_job(
     rider_name: Optional[str] = Form(""),
     flexibility: str = Form("average"),
     pains: Optional[str] = Form(""),
+    x_fit_key: Optional[str] = Header(None),
 ):
+    owner = _owner(x_fit_key)
+    if not owner:
+        raise HTTPException(400, "Reload the page and try again.")
     if profile not in fp.PROFILES:
         raise HTTPException(400, f"Unknown riding style '{profile}'")
     if flexibility not in fp.FLEXIBILITY:
@@ -227,7 +284,7 @@ async def create_job(
     if not (150 <= crank_mm <= 185):
         raise HTTPException(400, "Enter a crank length between 150 and 185 mm.")
 
-    sid = datetime.now().strftime('%Y%m%d-%H%M%S-') + uuid.uuid4().hex[:6]
+    sid = datetime.now().strftime('%Y%m%d-%H%M%S-') + uuid.uuid4().hex
     sdir = _session_dir(sid)
     os.makedirs(sdir, exist_ok=True)
 
@@ -262,44 +319,50 @@ async def create_job(
     jid = uuid.uuid4().hex
     with JOBS_LOCK:
         JOBS[jid] = {'id': jid, 'status': 'queued', 'progress': 0.0, 'stage': 'upload',
-                     'message': 'Queued', 'session_id': None, 'error': None, 'created': time.time()}
-    threading.Thread(target=_run_job, args=(jid, sid, media_path, media_type, params, source, title, rider),
+                     'message': 'Queued', 'session_id': None, 'error': None, 'created': time.time(), 'owner': owner}
+    threading.Thread(target=_run_job, args=(jid, sid, media_path, media_type, params, source, title, rider, owner),
                      daemon=True).start()
     return {'job_id': jid}
 
 
 @app.get("/api/jobs/{jid}")
-def get_job(jid: str):
+def get_job(jid: str, x_fit_key: Optional[str] = Header(None)):
     with JOBS_LOCK:
         job = JOBS.get(jid)
-        if not job:
+        if not job or job['owner'] != _owner(x_fit_key):
             raise HTTPException(404, "Job not found")
-        return dict(job)
+        return _public(job)
 
 
 @app.get("/api/sessions")
-def list_sessions():
+def list_sessions(x_fit_key: Optional[str] = Header(None)):
     out = []
+    owner = _owner(x_fit_key)
+    if not owner:
+        return {'sessions': out}
     for sid in sorted(os.listdir(SESSIONS_DIR), reverse=True):
         p = os.path.join(SESSIONS_DIR, sid, 'result.json')
         if os.path.exists(p):
             try:
                 with open(p, 'r', encoding='utf-8') as f:
-                    out.append(_summary(json.load(f)))
+                    data = json.load(f)
+                if data.get('owner') == owner:
+                    out.append(_summary(data))
             except (OSError, ValueError):
                 continue
     return {'sessions': out}
 
 
 @app.get("/api/sessions/{sid}")
-def get_session(sid: str):
-    return _load(sid)
+def get_session(sid: str, x_fit_key: Optional[str] = Header(None)):
+    return _public(_load_owned(sid, x_fit_key))
 
 
 @app.delete("/api/sessions/{sid}")
-def delete_session(sid: str):
+def delete_session(sid: str, x_fit_key: Optional[str] = Header(None)):
     if sid == DEMO_ID:
         raise HTTPException(400, "The sample fit can't be deleted.")
+    _load_owned(sid, x_fit_key)
     sdir = _session_dir(sid)
     if not os.path.isdir(sdir):
         raise HTTPException(404, "Fit not found")
@@ -351,15 +414,15 @@ class RescoreRequest(BaseModel):
 
 
 @app.post("/api/sessions/{sid}/rescore")
-def rescore(sid: str, req: RescoreRequest):
+def rescore(sid: str, req: RescoreRequest, x_fit_key: Optional[str] = Header(None)):
     if req.profile not in fp.PROFILES:
         raise HTTPException(400, f"Unknown riding style '{req.profile}'")
-    data = _load(sid)
+    data = _load_owned(sid, x_fit_key)
     engine.score_result(data, req.profile, req.flexibility if req.flexibility in fp.FLEXIBILITY else 'average',
                         [p for p in req.pains if p in fp.PAINS])
     data['coach'] = {'text': coach.coach_notes(data['recommendations'], data['profile_name'])}
     _save(sid, data)
-    return data
+    return _public(data)
 
 
 @app.get("/api/sessions/{sid}/report.pdf")
@@ -370,7 +433,7 @@ def session_pdf(sid: str):
     snaps = {k: p for k, p in snaps.items() if os.path.isfile(p)}
     pdf = report.generate_fit_report(data, snaps, coach_text=(data.get('coach') or {}).get('text'),
                                      rider_name=(data.get('rider') or {}).get('name') or '')
-    name = f"openvelo-fit-{sid}.pdf"
+    name = f"onefit-{sid}.pdf"
     return Response(pdf, media_type='application/pdf',
                     headers={'Content-Disposition': f'attachment; filename="{name}"'})
 
@@ -390,7 +453,7 @@ def session_video(sid: str):
         except engine.AnalysisError as e:
             raise HTTPException(400, str(e))
         os.replace(out + '.tmp.mp4', out)
-    return FileResponse(out, media_type='video/mp4', filename=f"openvelo-analysis-{sid}.mp4")
+    return FileResponse(out, media_type='video/mp4', filename=f"onefit-analysis-{sid}.mp4")
 
 
 # --------------------------------------------------------------------------- #

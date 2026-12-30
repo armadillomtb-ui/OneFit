@@ -2,7 +2,7 @@
 Pluggable pose-estimation backends.
 
 All backends return the same structure per frame:
-    {name: (x_px, y_px, confidence)}  using OpenVelo key names
+    {name: (x_px, y_px, confidence)}  using ONEFIT key names
     (left_/right_ + shoulder, elbow, wrist, hip, knee, ankle, heel, toe, ear, eye; nose)
 
 Backends

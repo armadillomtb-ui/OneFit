@@ -119,7 +119,7 @@ export function upload(path, form, onProgress) {
       if (xhr.status >= 200 && xhr.status < 300) resolve(body);
       else reject(new Error(body.detail || `Upload failed (${xhr.status}).`));
     };
-    xhr.onerror = () => reject(new Error("Unable to reach OpenVelo. Check that the studio is still running."));
+    xhr.onerror = () => reject(new Error("Unable to reach ONEFIT. Check that the studio is still running."));
     xhr.send(form);
   });
 }

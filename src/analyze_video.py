@@ -1,5 +1,5 @@
 """
-CLI tool for OpenVelo dynamic video analysis.
+CLI tool for ONEFIT dynamic video analysis.
 """
 import argparse
 import os
@@ -14,9 +14,9 @@ from src import video_export
 
 
 def main():
-    parser = argparse.ArgumentParser(description="OpenVelo Dynamic Bike Fit Analysis")
+    parser = argparse.ArgumentParser(description="ONEFIT Dynamic Bike Fit Analysis")
     parser.add_argument("--input", "-i", type=str, required=True, help="Input video path")
-    parser.add_argument("--output_pdf", "-op", type=str, default="output/openvelo_fit_report.pdf",
+    parser.add_argument("--output_pdf", "-op", type=str, default="output/onefit_fit_report.pdf",
                         help="Output PDF path")
     parser.add_argument("--profile", "-p", type=str, default="road_endurance",
                         choices=list(fp.PROFILES.keys()), help="Riding style profile")
@@ -29,7 +29,7 @@ def main():
                         help="Also write a side-by-side analysis video (ride + back & posture panel)")
     args = parser.parse_args()
 
-    print("\n🚴 OpenVelo Dynamic Bike Fit Analysis")
+    print("\n🚴 ONEFIT Dynamic Bike Fit Analysis")
     print(f"   Video:   {args.input}")
     print(f"   Profile: {fp.PROFILES[args.profile]['name']}")
     print(f"   Backend: {args.backend}")

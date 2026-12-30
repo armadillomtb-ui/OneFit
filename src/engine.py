@@ -1,5 +1,5 @@
 """
-OpenVelo analysis engine.
+ONEFIT analysis engine.
 
 Pure functions that turn a video or photo into fit metrics, annotated frames and
 recommendations. No GUI calls (cv2.imshow etc.) so it can power both the

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>ONEFIT · Open-source bike fit from a phone video</title>
+  <title>ONEFit · Open-source bike fit from a phone video</title>
   <meta name="description" content="Video bike fitting. Record 30 seconds of pedalling and get measured angles and a ranked adjustment plan.">
   <meta name="theme-color" content="#0c0d10">
   <link rel="apple-touch-icon" href="/static/favicon.svg">
@@ -92,7 +92,7 @@
 
   <div class="splash" id="splash" aria-hidden="true">
     <div class="splash-inner" id="splash-inner">
-      <span class="splash-word">ONEFIT</span>
+      <span class="splash-word">ONEFit</span>
     </div>
   </div>
 
@@ -100,9 +100,9 @@
 
   <header class="app-header">
     <div class="app-header-inner">
-      <a class="brand" href="#/" aria-label="ONEFIT home">
+      <a class="brand" href="#/" aria-label="ONEFit home">
         <span class="brand-mark" aria-hidden="true"><svg width="24" height="14"><use href="#logo-bike"/></svg></span>
-        <span class="brand-name">ONEFIT</span>
+        <span class="brand-name">ONEFit</span>
       </a>
       <nav class="header-nav" aria-label="Primary">
         <a href="#/" data-nav="home">Overview</a>
@@ -115,6 +115,9 @@
         <button class="icon-btn" type="button" id="btn-settings" aria-label="Open settings">
           <svg class="icon"><use href="#i-settings"/></svg>
         </button>
+        <form method="post" action="/logout" id="form-logout" hidden>
+          <button class="btn btn-ghost btn-sm" type="submit">Sign out</button>
+        </form>
         <a class="btn btn-primary btn-sm" href="#/new" id="btn-new-fit" aria-label="New fit">
           <svg class="icon icon-sm"><use href="#i-plus"/></svg><span class="btn-label">New fit</span>
         </a>
@@ -131,7 +134,7 @@
           <div class="hero-copy enter">
             <span class="badge badge-accent"><svg class="icon"><use href="#i-sparkles"/></svg>Measured over every pedal stroke</span>
             <h1 class="t-display">A pro bike fit from a 30-second phone video.</h1>
-            <p class="t-lead">Film yourself pedalling from the side. ONEFIT tracks your joints, models every stroke and tells you exactly what to change (saddle, reach and bars) in millimetres.</p>
+            <p class="t-lead">Film yourself pedalling from the side. ONEFit tracks your joints, models every stroke and tells you exactly what to change (saddle, reach and bars) in millimetres.</p>
             <div class="hero-actions">
               <a class="btn btn-primary btn-lg" href="#/new">Start my fit<svg class="icon"><use href="#i-arrow-right"/></svg></a>
               <a class="btn btn-secondary btn-lg" href="#/fit/demo" id="link-demo">See a sample report</a>
@@ -226,7 +229,7 @@
 
         <p class="privacy-note">
           <svg class="icon"><use href="#i-shield-check"/></svg>
-          <span>Your videos are analysed on the ONEFIT server. Your fits are private to you, and you can delete them at any time.</span>
+          <span>Your videos are analysed on the ONEFit server. Your fits are private to you, and you can delete them at any time.</span>
         </p>
       </div>
     </section>
@@ -592,7 +595,7 @@
 
   <footer class="site-footer">
     <div class="site-footer-inner">
-      <span>ONEFIT · open-source bike fitting · 2D video estimate, not medical advice.</span>
+      <span>ONEFit · open-source bike fitting · 2D video estimate, not medical advice.</span>
       <button class="link-btn" type="button" id="btn-shortcuts">Keyboard shortcuts</button>
     </div>
   </footer>

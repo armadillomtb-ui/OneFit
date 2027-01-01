@@ -1,5 +1,5 @@
 """
-ONEFIT Studio: web application backend (FastAPI).
+ONEFit Studio: web application backend (FastAPI).
 
 Analysis runs as a background job so the UI can show real progress. Every
 finished analysis is saved as a *session* under output/sessions/<id>/ so riders
@@ -21,8 +21,8 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 import cv2
-from fastapi import FastAPI, File, Form, HTTPException, Header, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi import FastAPI, File, Form, HTTPException, Header, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -43,9 +43,78 @@ MEDIA_TYPES = {'.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktim
                '.avi': 'video/x-msvideo', '.mkv': 'video/x-matroska', '.jpg': 'image/jpeg',
                '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp'}
 
-app = FastAPI(title="ONEFIT Studio", version=VERSION)
+app = FastAPI(title="ONEFit Studio", version=VERSION)
 os.makedirs(SESSIONS_DIR, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+# --------------------------------------------------------------------------- #
+# Sign-in
+# --------------------------------------------------------------------------- #
+# Set both to require a username and password. Unset, the studio needs no account.
+LOGIN_USER = os.environ.get('ONEFIT_USERNAME', '')
+LOGIN_PASSWORD = os.environ.get('ONEFIT_PASSWORD', '')
+LOGIN_COOKIE = 'onefit_login'
+LOGIN_SECONDS = 7 * 24 * 3600
+
+
+def _login_on():
+    # Base44 sign-in replaces this one: a login cookie doesn't survive inside its frame.
+    return bool(LOGIN_USER and LOGIN_PASSWORD) and not SHARED_SECRET
+
+
+def _login_signature(expires):
+    # Keyed on the credentials, so changing the password signs everyone out.
+    key = f'{LOGIN_USER}\0{LOGIN_PASSWORD}'.encode()
+    return hmac.new(key, str(expires).encode(), hashlib.sha256).hexdigest()
+
+
+def _signed_in(cookie):
+    expires, _, signature = (cookie or '').partition('.')
+    if not (expires.isascii() and expires.isdigit() and int(expires) > time.time()):
+        return False
+    return hmac.compare_digest(_login_signature(expires).encode(), signature.encode())
+
+
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    path = request.url.path
+    public = path == '/login' or path.startswith('/static/')
+    if _login_on() and not public and not _signed_in(request.cookies.get(LOGIN_COOKIE)):
+        if path == '/':
+            return RedirectResponse('/login', status_code=303)
+        return JSONResponse({'detail': 'Sign in to continue.'}, status_code=401)
+    return await call_next(request)
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page():
+    if not _login_on():
+        return RedirectResponse('/', status_code=303)
+    with open(os.path.join(STATIC_DIR, 'login.html'), 'r', encoding='utf-8') as f:
+        return HTMLResponse(f.read(), headers={'Cache-Control': 'no-store'})
+
+
+@app.post("/login")
+def log_in(request: Request, username: str = Form(''), password: str = Form('')):
+    ok = hmac.compare_digest(username.encode(), LOGIN_USER.encode())
+    ok &= hmac.compare_digest(password.encode(), LOGIN_PASSWORD.encode())
+    if not (_login_on() and ok):
+        time.sleep(1)  # slows password guessing
+        return RedirectResponse('/login?failed=1', status_code=303)
+    expires = int(time.time()) + LOGIN_SECONDS
+    response = RedirectResponse('/', status_code=303)
+    https = 'https' in (request.url.scheme, request.headers.get('x-forwarded-proto'))
+    response.set_cookie(LOGIN_COOKIE, f'{expires}.{_login_signature(expires)}', max_age=LOGIN_SECONDS,
+                        httponly=True, samesite='lax', secure=https)
+    return response
+
+
+@app.post("/logout")
+def log_out():
+    response = RedirectResponse('/login', status_code=303)
+    response.delete_cookie(LOGIN_COOKIE)
+    return response
 
 
 # --------------------------------------------------------------------------- #
@@ -213,7 +282,7 @@ async def serve_index():
 
 @app.get("/api/auth")
 def get_auth():
-    return {'sign_in': bool(SHARED_SECRET), 'origins': BASE44_ORIGINS}
+    return {'sign_in': bool(SHARED_SECRET), 'origins': BASE44_ORIGINS, 'password': _login_on()}
 
 
 @app.get("/api/config")

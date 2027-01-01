@@ -91,8 +91,17 @@ export const store = {
 let fitKey;
 let hostOrigin;
 
+/** The sign-in expired: go to the sign-in page and leave the caller waiting. */
+function signInAgain() {
+  location.assign("/login");
+  return new Promise(() => {});
+}
+
 export async function initIdentity() {
-  const auth = await (await fetch("/api/auth")).json();
+  const res = await fetch("/api/auth");
+  if (res.status === 401) return signInAgain();
+  const auth = await res.json();
+  $("#form-logout").hidden = !auth.password;
   if (!auth.sign_in) {
     fitKey = store.get("owner");
     if (!fitKey) {
@@ -102,7 +111,7 @@ export async function initIdentity() {
     return;
   }
   await new Promise((resolve, reject) => {
-    const fail = () => reject(new Error("Sign in to your app and open ONEFIT from there."));
+    const fail = () => reject(new Error("Sign in to your app and open ONEFit from there."));
     if (window.parent === window || !auth.origins.length) return fail();
     const timer = setTimeout(fail, 10000);
     window.addEventListener("message", (e) => {
@@ -142,6 +151,7 @@ export async function api(path, opts = {}) {
       ...(opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
     },
   });
+  if (res.status === 401) return signInAgain();
   if (!res.ok) {
     let detail = `Request failed (${res.status}).`;
     try {
@@ -168,10 +178,11 @@ export function upload(path, form, onProgress) {
       } catch {
         /* keep empty */
       }
+      if (xhr.status === 401) location.assign("/login");
       if (xhr.status >= 200 && xhr.status < 300) resolve(body);
       else reject(new Error(body.detail || `Upload failed (${xhr.status}).`));
     };
-    xhr.onerror = () => reject(new Error("Unable to reach ONEFIT. Check that the studio is still running."));
+    xhr.onerror = () => reject(new Error("Unable to reach ONEFit. Check that the studio is still running."));
     xhr.send(form);
   });
 }

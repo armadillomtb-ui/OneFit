@@ -1,8 +1,8 @@
 """
-ONEFIT posture: back roundness and riding-posture checks.
+ONEFit posture: back roundness and riding-posture checks.
 
 Pose models give only two points on the trunk (shoulder and hip), so they can't
-see whether the back is flat or hunched. ONEFIT reads the back from the
+see whether the back is flat or hunched. ONEFit reads the back from the
 rider's silhouette instead (MediaPipe's person segmentation mask):
 
   hip -> shoulder chord, split into N stations

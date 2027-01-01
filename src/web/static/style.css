@@ -1,5 +1,5 @@
 /*
- * ONEFIT Fit Studio: design system & components.
+ * ONEFit Fit Studio: design system & components.
  *
  * Tokens: OKLCH ramps (one neutral, one accent, three status), each pair
  * measured for WCAG contrast in both themes. Components reference semantic
@@ -1107,3 +1107,10 @@ dialog::backdrop { background: var(--color-backdrop); backdrop-filter: blur(4px)
 .hud-chip.hud-watch .k { color: var(--color-watch); }
 .hud-chip.hud-fix .k { color: var(--color-fix); }
 .btn[aria-busy="true"] { opacity: 0.6; cursor: progress; }
+
+/* Sign-in page */
+.login { align-items: center; justify-content: center; padding: var(--s-4); }
+.login-card { flex: none; width: min(100%, 360px); display: grid; gap: var(--s-4); }
+.login-card form { display: grid; gap: var(--s-4); }
+.login-card .field + .field { margin-top: 0; }
+.login-card .field-error[hidden] { display: none; }

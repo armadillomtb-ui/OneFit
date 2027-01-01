@@ -1,5 +1,5 @@
 """
-ONEFIT kinematics: crank-phase-resolved joint angle modelling.
+ONEFit kinematics: crank-phase-resolved joint angle modelling.
 
 Why this exists
 ---------------

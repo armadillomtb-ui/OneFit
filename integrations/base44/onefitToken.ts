@@ -1,5 +1,5 @@
 // Base44 backend function "onefitToken". Secret needed: ONEFIT_SHARED_SECRET,
-// the same value as on the ONEFIT server.
+// the same value as on the ONEFit server.
 import { createClientFromRequest } from "npm:@base44/sdk";
 
 const b64url = (text: string) => btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

@@ -1,5 +1,5 @@
 """
-ONEFIT Unit & Integration Test Suite.
+ONEFit Unit & Integration Test Suite.
 """
 import os
 import sys

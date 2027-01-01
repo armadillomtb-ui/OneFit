@@ -51,7 +51,7 @@ function buildQuestions(cfg) {
   return [
     {
       id: "name",
-      ask: () => "Hi, I'm the ONEFIT fit assistant. Six quick questions and we'll set targets that suit you. First, what should I call you?",
+      ask: () => "Hi, I'm the ONEFit fit assistant. Six quick questions and we'll set targets that suit you. First, what should I call you?",
       chips: () => [{ label: "Skip", value: "" }],
       placeholder: "Your first name",
       parse(text) {

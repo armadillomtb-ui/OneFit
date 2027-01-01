@@ -1,4 +1,4 @@
-// ONEFIT Fit Studio: router and views.
+// ONEFit Fit Studio: router and views.
 import {
   $, $$, h, icon, api, upload, toast, store, deg, mm, num0, pct, dateFmt, clock,
   statusBadge, reducedMotion, initIdentity, shareFit } from "./util.js";
@@ -21,7 +21,7 @@ const app = {
 // ======================================================================
 // Router
 // ======================================================================
-const TITLES = { home: "ONEFIT · Bike fit from a phone video", fits: "My fits · ONEFIT", new: "New fit · ONEFIT", analyzing: "Analysing · ONEFIT", fit: "Fit report · ONEFIT" };
+const TITLES = { home: "ONEFit · Bike fit from a phone video", fits: "My fits · ONEFit", new: "New fit · ONEFit", analyzing: "Analysing · ONEFit", fit: "Fit report · ONEFit" };
 
 function parseHash() {
   const raw = location.hash.replace(/^#\/?/, "");
@@ -417,7 +417,7 @@ async function showFit(id) {
   }
   app.fit = data;
   shareFit(data);
-  document.title = `${data.rider?.name || "Fit report"} · ${data.profile_name} · ONEFIT`;
+  document.title = `${data.rider?.name || "Fit report"} · ${data.profile_name} · ONEFit`;
   renderFitHeader(data);
   renderSide(data);
   renderSnapshots(data);
